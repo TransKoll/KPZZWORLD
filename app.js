@@ -26,7 +26,14 @@ function header(){
   $('#header').innerHTML='<div class="bar"><div class="brand">'+emblem+'<span>ПЯТЬ РЕФОРМ</span></div><span class="brand-line"></span><nav aria-label="Навигация">'+btn('home',icon('grid',15)+' Штаб','nav active')+btn('rules',icon('book',16)+' Правила','nav')+btn('journal',icon('log',16)+' Журнал','nav')+'</nav><div class="online"><i class="status-dot"></i> Локальная сессия</div></div>';
 }
 function heading(kicker,title,sub,side=''){
-  return '<div class="page-head"><div><div class="eyebrow"><span class="gold-line"></span>'+kicker+'</div><h1>'+title+'</h1><p>'+sub+'</p></div>'+side+'</div>';
+  return '<div class="page-head"><div><div class="eyebrow"><span class="gold-line"></span>'+kicker+'</div><h1>'+title+'</h1><p>'+sub+'</p></div>'+side+'</div>'+phaseTrack();
+}
+function phaseTrack(){
+ if(!game || game.phase==='intro' || game.phase==='final')return '';
+ const current={negotiation:0,choice:1,sealed:2,report:stage<4?2:3}[game.phase];
+ const labels=['Переговоры','Тайный выбор','Раскрытие','Итоги'];
+ return '<ol class="phase-track" aria-label="Этапы раунда">'+labels.map((label,i)=>
+  '<li '+(i===current?'aria-current="step"':i<current?'class="passed"':'')+'><span aria-hidden="true">'+(i<current?icon('check',13):i+1)+'</span>'+label+'</li>').join('')+'</ol>';
 }
 const panelHead=(ic,title,meta='')=>'<div class="panel-head"><h2>'+icon(ic,19)+title+'</h2>'+meta+'</div>';
 function renderSetup(){
@@ -58,7 +65,28 @@ function rules(){
 }
 function journal(){
  const entries=game?.log || [];
- infoModal('Журнал событий',entries.length?entries.slice().reverse().map(e=>'<section class="entry"><h3>Раунд '+pad(e.round)+'</h3><ul>'+e.events.map(t=>'<li>'+escapeHTML(t)+'</li>').join('')+'</ul></section>').join(''):'<p>Здесь появятся публичные выступления и результаты раскрытых раундов.</p>');
+ if(!entries.length){infoModal('Журнал событий','<p>Здесь появятся публичные выступления и результаты раскрытых раундов.</p>');return;}
+ infoModal('Журнал событий','<label for="log-filter">Поиск по событиям</label><input type="search" id="log-filter" placeholder="Страна, коалиция или слово из реформы"><div id="log-rounds"></div>');
+ journalRounds('');
+}
+function journalRounds(query){
+ const rounds=new Map();
+ for(const entry of game.log){
+  if(!rounds.has(entry.round))rounds.set(entry.round,{events:[],summary:null});
+  const round=rounds.get(entry.round);
+  round.events.push(...entry.events);
+  if(entry.summary)round.summary=entry.summary;
+ }
+ const needle=query.trim().toLocaleLowerCase('ru');
+ const rows=[];
+ for(const [number,round] of [...rounds].reverse()){
+  const events=round.events.filter(t=>t.toLocaleLowerCase('ru').includes(needle));
+  if(!events.length)continue;
+  const s=round.summary;
+  const caption=needle?'Совпадений: '+events.length:s?'Реформы: '+s.reforms+' · Залпы: '+s.launches+' · Потери: '+s.lost:'Событий: '+events.length;
+  rows.push('<details class="log-round" '+(!rows.length||needle?'open':'')+'><summary><strong>'+(number?'Раунд '+pad(number):'Представление стран')+'</strong><small>'+caption+'</small></summary><ol>'+events.map(t=>'<li>'+escapeHTML(t)+'</li>').join('')+'</ol></details>');
+ }
+ $('#log-rounds').innerHTML=rows.join('')||'<p role="status">Совпадений нет. Попробуйте другое слово.</p>';
 }
 function renderTransfer(p,intro){
   const ready=intro?game.intro:Object.keys(game.choices).length, total=intro?game.players.length:survivors(game).length;
@@ -130,6 +158,7 @@ function render(focus=false){
  if(focus){window.scrollTo(0,0);main.focus({preventScroll:true});}
 }
 document.addEventListener('input',e=>{
+ if(e.target.id==='log-filter')journalRounds(e.target.value);
  if(e.target.matches('[data-name]')){setup.names[Number(e.target.dataset.name)]=e.target.value;save(DRAFT,setup);}
 });
 document.addEventListener('change',e=>{

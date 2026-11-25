@@ -95,7 +95,9 @@ function resolveRound(game) {
   if (living.length <= RULES.finishAtSurvivors) reasons.push(living.length ? 'Осталось действующих стран: ' + living.length : 'Все страны выбыли одновременно');
   game.reason = reasons.join('. ');
   game.last = {round:game.round,events,flights,blocked,lost,beforePlayers};
-  game.log.push({round:game.round,events:events.flat()});
+  const summary = {reforms:active.filter(p => game.choices[p.id].action === 'reform').length,
+    launches:flights.length, lost:lost.length};
+  game.log.push({round:game.round,events:events.flat(),summary});
   game.choices = {}; game.phase = 'report';
 }
 function scoreboard(game) {

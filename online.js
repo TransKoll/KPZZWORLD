@@ -17,20 +17,32 @@ function entrance(join){
  const key=join?netRoom.scenario:netScenario,s=SCENARIOS[key];
  const blocked=join&&(netRoom.phase!=='lobby'||netRoom.count>=RULES.maxPlayers);
  const options=RULES.scenarios.map(id=>'<button type="button" class="scene-tab" data-act="netScenario" data-key="'+id+'" aria-pressed="'+(key===id)+'">'+icon(scenarioIcon[id],16)+SCENARIOS[id].title+'</button>').join('');
- main.innerHTML='<div class="net-entry"><section class="world"><img class="world-art" src="assets/'+key+'.jpg" alt=""><div class="world-caption"><h2>'+s.title+'</h2><p>'+s.short+'</p></div></section><section class="entry-form"><h1>'+(join?'Вход в комнату':'Новая партия')+'</h1><p>'+(join?'Вы в гостях у ведущего. Выберите, как вас будут видеть за столом.':'Создайте комнату и отправьте друзьям ссылку. Каждый играет со своего устройства.')+'</p>'+
+ main.innerHTML='<div class="net-entry"><section class="world"><img class="world-art" src="assets/'+key+'.jpg" alt=""><div class="world-caption"><h2>'+s.title+'</h2><p>'+s.short+'</p>'+btn('brief','Прочитать сводку '+icon('arrow',14),'brief-link')+'</div></section><section class="entry-form"><h1>'+(join?'Вход в комнату':'Новая партия')+'</h1><p>'+(join?'Вы в гостях у ведущего. Выберите, как вас будут видеть за столом.':'Создайте комнату и отправьте друзьям ссылку. Каждый играет со своего устройства.')+'</p>'+
  (join?'<div class="room-facts">'+netRoom.count+' из '+RULES.maxPlayers+' мест занято</div>':'<fieldset class="scenario-picker"><legend>Сценарий кризиса</legend>'+options+'</fieldset>')+
  (blocked?'<p class="room-message">'+(netRoom.phase==='lobby'?'Все места заняты.':'Партия уже началась. Вернуться на своё место можно из того же браузера.')+'</p>':'<form id="net-entry"><label for="nickname">Ваш ник</label><input autocomplete="nickname" id="nickname" maxlength="32" required placeholder="Например, Полярник" value="'+escapeHTML(nickDraft)+'"><p class="form-error" role="alert">'+escapeHTML(netError)+'</p>'+netButton(join?'Войти в комнату':'Создать комнату')+'</form>')+
  '<div class="entry-foot">'+(join?'<a href="./">Создать свою комнату</a>':'<span>4–12 игроков</span><a href="?local=1">Игра на одном устройстве</a>')+'</div></section></div>';
 }
 function netLobby(){
  const n=netRoom.members.length;
- main.innerHTML='<div class="room-title"><div><h1>Комната сбора</h1><p>'+SCENARIOS[netRoom.scenario].title+' · '+(netRoom.host?'Вы ведёте партию':'Ведущий — '+escapeHTML(netRoom.members[0].name))+'</p></div></div>'+
+ main.innerHTML='<div class="room-title"><img class="room-landscape" alt="" src="assets/'+netRoom.scenario+'.jpg"><div><h1>Комната сбора</h1><p>'+SCENARIOS[netRoom.scenario].title+' · '+(netRoom.host?'Вы ведёте партию':'Ведущий — '+escapeHTML(netRoom.members[0].name))+'</p></div></div>'+
  '<div class="room-layout"><section><h2>Игроки <small>'+n+' / '+RULES.maxPlayers+'</small></h2><ol class="delegate-list">'+netRoom.members.map((m,i)=>'<li><span>'+escapeHTML(m.name)+'</span><small>'+(i===0?'Ведущий':i===netRoom.me?'Вы':'Игрок')+'</small></li>').join('')+'</ol></section>'+
- '<section class="invitation"><h2>Пригласить друзей</h2><p>Отправьте эту ссылку каждому, кто будет играть.</p><label class="sr" for="invite-url">Ссылка на комнату</label><input id="invite-url" value="'+escapeHTML(location.href)+'" readonly>'+btn('copy','Скопировать ссылку','secondary')+
+ '<section class="invitation"><h2>Пригласить друзей</h2><p>Отправьте ссылку или покажите QR-код тем, кто рядом.</p><label class="sr" for="invite-url">Ссылка на комнату</label><input id="invite-url" value="'+escapeHTML(inviteLink())+'" readonly><div class="invite-actions">'+btn('copy','Скопировать ссылку','secondary')+btn('roomQR','Показать QR-код','secondary')+'</div>'+
  '<div class="start-room"><p>'+(n<RULES.minPlayers?'Для старта нужно ещё игроков: '+(RULES.minPlayers-n)+'.':netRoom.host?'Все собрались? Начните раздачу стран.':'Ожидаем, когда ведущий начнёт партию.')+'</p>'+(netRoom.host?btn('start','Начать партию '+icon('arrow'),'primary',n<RULES.minPlayers?'disabled':''):'')+'</div></section></div>';
 }
+function inviteLink(){
+ const url=new URL(location.pathname,location.origin);
+ url.searchParams.set('room',netRoom.room);
+ return url.href;
+}
+function showRoomQR(){
+ const code=qrcode(0,'M');
+ code.addData(inviteLink(),'Byte');
+ code.make();
+ infoModal('Вход по QR-коду','<div class="room-qr" role="img" aria-label="QR-код для входа в комнату">'+code.createSvgTag({cellSize:6,scalable:true})+'</div><p class="qr-help">Наведите камеру телефона на код, откройте ссылку и введите свой ник.</p>');
+}
 function progressNames(ids){
- return '<div class="ready-list"><h2>Готовность стран <small>'+ids.length+' / '+survivors(game).length+'</small></h2><ul>'+survivors(game).map(p=>'<li>'+escapeHTML(p.name)+' <span>'+ (ids.includes(p.id)?'Готово':'Ожидаем')+'</span></li>').join('')+'</ul></div>';
+ const active=survivors(game);
+ return '<div class="ready-list"><h2>Готовность стран <small>'+ids.length+' / '+active.length+'</small></h2><div class="ready-meter" aria-hidden="true">'+active.map(p=>'<i class="'+(ids.includes(p.id)?'filled':'')+'"></i>').join('')+'</div><ul>'+active.map(p=>'<li>'+escapeHTML(p.name)+' <span class="'+(ids.includes(p.id)?'confirmed':'')+'">'+ (ids.includes(p.id)?icon('check',14)+' Готово':'Ожидаем')+'</span></li>').join('')+'</ul></div>';
 }
 function netIntro(){
  const p=game.players[netRoom.me],done=netRoom.introduced.includes(p.id);
@@ -123,6 +135,8 @@ function netSubmit(form){
  if(form.id==='coal-form')commit({...when,type:'group',name:$('#gname').value,color:$('[name=color]:checked',form).value,invite:$$('[name=invite]:checked',form).map(i=>Number(i.value))});
 }
 async function netClick(a,el){
+ if(a==='roomQR'){showRoomQR();return;}
+ if(a==='brief'){const s=SCENARIOS[netRoom?.scenario||netScenario];infoModal(s.title,'<p>'+escapeHTML(s.story)+'</p>');return;}
  if(a==='rules'){rules();return;}if(a==='journal'){journal();return;}if(a==='close'){modal.close();return;}
  if(a==='home'){main.focus();window.scrollTo(0,0);return;}
  if(a==='netScenario'){nickDraft=$('#nickname').value;netScenario=el.dataset.key;netRender();$('[data-key="'+netScenario+'"]').focus();return;}
