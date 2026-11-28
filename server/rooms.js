@@ -18,13 +18,19 @@ async function identity(request){
 }
 function view(room,id){
  const g=room.game,member=room.members[id],phase=g?.phase||'lobby';
- const result={room:room.id,scenario:room.scenario,revision:room.revision,phase,count:room.members.length,me:member?id:null,host:id===0};
+ const show=room.scenario==='summit', seat=id-(show?1:0);
+ const result={show,room:room.id,scenario:room.scenario,revision:room.revision,phase,count:room.members.length-(show?1:0),me:member?seat:null,host:id===0};
  if(!member)return result;
- result.members=room.members.map((m,i)=>({name:m.name,id:i}));
+ result.members=room.members.map((m,i)=>({name:m.name,id:i-(show?1:0)}));
  if(!g)return result;
- result.game={scenario:g.scenario,round:g.round,phase,groups:g.groups,log:g.log,last:g.last,reason:g.reason,
+ result.game={version:g.version,turn:g.turn,startedAt:g.startedAt,spoken:show?disclosed(g):[],scenario:g.scenario,round:g.round,phase,groups:g.groups.map(({messages,...group})=>({...group,messages:group.members.includes(seat)?messages||[]:[]})),log:g.log,last:g.last,reason:g.reason,
   choices:Object.fromEntries(Object.keys(g.choices).map(i=>[i,true])),
-  players:g.players.map(({ally,enemy,...p})=>id===p.id||phase==='final'?{...p,ally,enemy}:p)};
+  players:g.players.map(({ally,enemy,...p})=>{
+   const known=seat===p.id||phase==='final'||(show&&id===0);
+   if(show&&phase==='intro'&&p.id>g.turn&&seat!==p.id&&id!==0)p.country='Страна №'+(p.id+1);
+   return known?{...p,ally,enemy,allyCountry:g.players[ally].country,enemyCountry:g.players[enemy].country}:p;
+  })};
+ if(show&&id===0)result.game.hostChoices=Object.entries(g.choices).map(([id,c])=>({id:Number(id),...c}));
  result.introduced=room.introduced;
  return result;
 }
@@ -33,10 +39,26 @@ function changeRoom(room,id,d){
  const host=()=>requireRoom(id===0,'Этим этапом управляет ведущий.',403);
  if(d.type==='start'){
   host();requireRoom(!g,'Партия уже началась.');
-  room.game=newGame(room.members.map(m=>m.name),room.scenario);room.introduced=[];return;
+  room.game=newGame((room.scenario==='summit'?room.members.slice(1):room.members).map(m=>m.name),room.scenario);room.introduced=[];return;
  }
  requireRoom(g && d.phase===g.phase && d.round===g.round,'Этап изменился. Обновите комнату.');
- const p=g.players[id];
+ const show=g.version===2,seat=id-(show?1:0),p=g.players[seat];
+ if(show&&['beginChoice','reveal','advance','nextSpeech','countNight'].includes(d.type)){
+  host();requireRoom(d.turn===g.turn,'Слово уже передано.');
+  showStep(g,d.type);return;
+ }
+ if(show&&d.type==='intro'){
+  requireRoom(g.phase==='intro'&&d.turn===g.turn&&(id===0||seat===g.turn),'Сейчас выступает другой президент.');
+  const current=g.players[g.turn];current.speech=shortText(d.text||'',600,'Обращение',true);
+  room.introduced.push(current.id);g.log.push({round:0,events:[current.country+' · '+current.name+' представляет страну.'+(current.speech?' «'+current.speech+'»':'')]});
+  nextSpeech(g);return;
+ }
+ if(show&&d.type==='message'){
+  const group=g.groups.find(c=>c.id===d.group);
+  requireRoom(p?.alive&&g.phase!=='final'&&group?.members.includes(seat)&&group.members.length>1,'Личные переговоры доступны участникам союза.');
+  (group.messages??=[]).push({name:p.name,text:shortText(d.text,600,'Сообщение')});
+  return;
+ }
  const log=text=>g.log.push({round:g.round,events:[text]});
  switch(d.type){
  case 'intro':
@@ -55,25 +77,32 @@ function changeRoom(room,id,d){
   host();requireRoom(g.phase==='report','Раскройте решения.');
   if(g.reason)g.phase='final';else{g.round++;g.phase='negotiation';}return;
  }
- requireRoom(p.alive&&g.phase==='negotiation','Переговоры сейчас закрыты.');
+ requireRoom(p?.alive&&(g.phase==='negotiation'||show&&['intro','morning','debate'].includes(g.phase)),'Переговоры сейчас закрыты.');
+ if(show&&d.type==='invite'){
+  const group=g.groups.find(c=>c.id===d.group&&c.members.includes(seat)),target=d.target;
+  requireRoom(group&&Number.isInteger(target)&&g.players[target]?.alive&&!group.members.includes(target)&&!group.pending.includes(target),'Приглашение недоступно.');
+  group.pending.push(target);return;
+ }
  if(d.type==='group'){
+  if(show)requireRoom(!g.groups.some(c=>c.members.includes(seat)),'Сначала выйдите из текущего союза.');
   const name=shortText(d.name,40,'Название');
   requireRoom(/^#[0-9a-f]{6}$/i.test(d.color),'Выберите цвет.',400);
   requireRoom(Array.isArray(d.invite)&&d.invite.length<=RULES.maxPlayers,'Выберите страны.',400);
   const invites=[...new Set(d.invite)];
-  requireRoom(invites.length&&invites.every(i=>Number.isInteger(i)&&i!==id&&g.players[i]?.alive),'Выберите другие действующие страны.');
-  g.groups.push({id:room.revision+1,name,color:d.color,members:[id],pending:invites});
+  requireRoom(invites.length&&invites.every(i=>Number.isInteger(i)&&i!==seat&&g.players[i]?.alive),'Выберите другие действующие страны.');
+  g.groups.push({id:room.revision+1,name,color:d.color,members:[seat],pending:invites});
   log(p.country+' предлагает коалицию «'+name+'».');return;
  }
  const group=g.groups.find(x=>x.id===d.group);
  requireRoom(group,'Коалиция больше не существует.');
  if(d.type==='leave'){
-  requireRoom(group.members.includes(id),'Вы не состоите в коалиции.');
-  group.members=group.members.filter(i=>i!==id);if(!group.members.length)g.groups=g.groups.filter(x=>x!==group);
+  requireRoom(group.members.includes(seat),'Вы не состоите в коалиции.');
+  group.members=group.members.filter(i=>i!==seat);if(!group.members.length)g.groups=g.groups.filter(x=>x!==group);
   log(p.country+' покидает коалицию «'+group.name+'».');return;
  }
- requireRoom(['accept','decline'].includes(d.type)&&group.pending.includes(id),'Приглашение недоступно.');
- group.pending=group.pending.filter(i=>i!==id);if(d.type==='accept')group.members.push(id);
+ requireRoom(['accept','decline'].includes(d.type)&&group.pending.includes(seat),'Приглашение недоступно.');
+ if(show&&d.type==='accept')requireRoom(!g.groups.some(c=>c.members.includes(seat)),'Сначала выйдите из текущего союза.');
+ group.pending=group.pending.filter(i=>i!==seat);if(d.type==='accept')group.members.push(seat);
  log(p.country+(d.type==='accept'?' вступает в коалицию «':' отклоняет приглашение в коалицию «')+group.name+'».');
 }
 async function roomsAPI(request,db){
@@ -109,7 +138,7 @@ async function roomsAPI(request,db){
    if(data.type==='join'){
     if(id>=0)return json(view(room,id));
     requireRoom(!room.game,'Партия уже началась.');
-    requireRoom(room.members.length<RULES.maxPlayers,'Все места заняты.');
+    requireRoom(room.members.length<RULES.maxPlayers+(room.scenario==='summit'?1:0),'Все места заняты.');
     const name=shortText(data.name,32,'Ник');
     requireRoom(!room.members.some(m=>m.name.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru')),'Этот ник занят. Выберите другой.');
     id=room.members.length;room.members.push({key,name,operation:data.operation});
@@ -125,7 +154,7 @@ async function roomsAPI(request,db){
   throw new RoomError(409,'Комната обновляется. Повторите действие.');
  }catch(e){
   if(e instanceof RoomError)return json({error:e.message},e.status);
-  if(['Этот ход уже закрыт.','Выберите одно основное действие.','Напишите текст реформы.','Склад заполнен.','Проверьте количество бомб.','Выберите одну чужую действующую страну.','Ожидаются решения игроков.','Проверьте имена и сценарий.'].includes(e.message))return json({error:e.message},409);
+  if(['Этот ход уже закрыт.','Выберите одно основное действие.','Напишите текст реформы.','Склад заполнен.','Проверьте количество бомб.','Выберите одну чужую действующую страну.','Ожидаются решения игроков.','Этап изменился. Обновите комнату.','Проверьте имена и сценарий.'].includes(e.message))return json({error:e.message},409);
   console.error('Room request failed',e.message);return json({error:'Комната временно недоступна. Попробуйте ещё раз.'},500);
  }
 }

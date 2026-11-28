@@ -9,12 +9,13 @@ function remember(code,key){try{localStorage.setItem(roomKey(code),key);return t
 function netStatus(text){$('#save-state').textContent=text;}
 function netHeader(){
  header();
- const online=$('.online');online.innerHTML='<i class="status-dot"></i> '+(netRoom?.me!=null?escapeHTML(netRoom.members[netRoom.me].name)+(netRoom.host?' · ведущий':''):'Игра по сети');
+ const online=$('.online');online.innerHTML='<i class="status-dot"></i> '+(netRoom?.me!=null?escapeHTML(netRoom.members.find(m=>m.id===netRoom.me).name)+(netRoom.host?' · ведущий':''):'Игра по сети');
  if(!game)$('[data-act="journal"]').remove();
 }
 function netButton(text){return '<button class="primary" type="submit">'+text+' '+icon('arrow',18)+'</button>';}
 function entrance(join){
  const key=join?netRoom.scenario:netScenario,s=SCENARIOS[key];
+ if(key==='summit'){showEntrance(join);return;}
  const blocked=join&&(netRoom.phase!=='lobby'||netRoom.count>=RULES.maxPlayers);
  const options=RULES.scenarios.map(id=>'<button type="button" class="scene-tab" data-act="netScenario" data-key="'+id+'" aria-pressed="'+(key===id)+'">'+icon(scenarioIcon[id],16)+SCENARIOS[id].title+'</button>').join('');
  main.innerHTML='<div class="net-entry"><section class="world"><img class="world-art" src="assets/'+key+'.jpg" alt=""><div class="world-caption"><h2>'+s.title+'</h2><p>'+s.short+'</p>'+btn('brief','Прочитать сводку '+icon('arrow',14),'brief-link')+'</div></section><section class="entry-form"><h1>'+(join?'Вход в комнату':'Новая партия')+'</h1><p>'+(join?'Вы в гостях у ведущего. Выберите, как вас будут видеть за столом.':'Создайте комнату и отправьте друзьям ссылку. Каждый играет со своего устройства.')+'</p>'+
@@ -23,9 +24,9 @@ function entrance(join){
  '<div class="entry-foot">'+(join?'<a href="./">Создать свою комнату</a>':'<span>4–12 игроков</span><a href="?local=1">Игра на одном устройстве</a>')+'</div></section></div>';
 }
 function netLobby(){
- const n=netRoom.members.length;
- main.innerHTML='<div class="room-title"><img class="room-landscape" alt="" src="assets/'+netRoom.scenario+'.jpg"><div><h1>Комната сбора</h1><p>'+SCENARIOS[netRoom.scenario].title+' · '+(netRoom.host?'Вы ведёте партию':'Ведущий — '+escapeHTML(netRoom.members[0].name))+'</p></div></div>'+
- '<div class="room-layout"><section><h2>Игроки <small>'+n+' / '+RULES.maxPlayers+'</small></h2><ol class="delegate-list">'+netRoom.members.map((m,i)=>'<li><span>'+escapeHTML(m.name)+'</span><small>'+(i===0?'Ведущий':i===netRoom.me?'Вы':'Игрок')+'</small></li>').join('')+'</ol></section>'+
+ const n=netRoom.count;
+ main.innerHTML='<div class="room-title"><img class="room-landscape" alt="" src="assets/'+sceneArt(netRoom.scenario)+'"><div><h1>Комната сбора</h1><p>'+SCENARIOS[netRoom.scenario].title+' · '+(netRoom.host?'Вы ведёте партию':'Ведущий — '+escapeHTML(netRoom.members[0].name))+'</p></div></div>'+
+ '<div class="room-layout"><section><h2>Игроки <small>'+n+' / '+RULES.maxPlayers+'</small></h2><ol class="delegate-list">'+netRoom.members.map((m,i)=>'<li><span>'+escapeHTML(m.name)+'</span><small>'+(i===0?'Ведущий':m.id===netRoom.me?'Вы':'Игрок')+'</small></li>').join('')+'</ol></section>'+
  '<section class="invitation"><h2>Пригласить друзей</h2><p>Отправьте ссылку или покажите QR-код тем, кто рядом.</p><label class="sr" for="invite-url">Ссылка на комнату</label><input id="invite-url" value="'+escapeHTML(inviteLink())+'" readonly><div class="invite-actions">'+btn('copy','Скопировать ссылку','secondary')+btn('roomQR','Показать QR-код','secondary')+'</div>'+
  '<div class="start-room"><p>'+(n<RULES.minPlayers?'Для старта нужно ещё игроков: '+(RULES.minPlayers-n)+'.':netRoom.host?'Все собрались? Начните раздачу стран.':'Ожидаем, когда ведущий начнёт партию.')+'</p>'+(netRoom.host?btn('start','Начать партию '+icon('arrow'),'primary',n<RULES.minPlayers?'disabled':''):'')+'</div></section></div>';
 }
@@ -60,7 +61,7 @@ function netRender(){
  netHeader();
  if(roomCode&&!netRoom){main.innerHTML='<h1>Вход в комнату</h1><p role="status">'+escapeHTML(netError||'Проверяем ссылку…')+'</p><a class="back-link" href="./">К созданию комнаты</a>';return;}
  if(!netRoom||netRoom.me===null){entrance(!!netRoom);return;}
- if(!game){netLobby();return;}
+ if(!game){netLobby();return;}if(game.version===2){showRender();return;}
  switch(game.phase){
  case 'intro':netIntro();break;
  case 'negotiation':renderTable();if(!game.players[netRoom.me].alive)$('[data-act=diplomacy]')?.remove();break;
@@ -72,12 +73,13 @@ function netRender(){
 }
 function adopt(snapshot){
  if(snapshot.unchanged||netRoom&&snapshot.revision<netRoom.revision)return;
- const old=netRoom,oldGame=game,changed=old?.phase!==snapshot.phase||old?.me!==snapshot.me||oldGame?.round!==snapshot.game?.round;
- netRoom=snapshot;game=snapshot.game||null;
+ const old=netRoom,oldGame=game,changed=old?.phase!==snapshot.phase||old?.me!==snapshot.me||oldGame?.round!==snapshot.game?.round||oldGame?.turn!==snapshot.game?.turn;
+ netRoom=snapshot;game=snapshot.game||null;refreshMessages();
  if(changed){if(modal.open)modal.close();clearTimeout(timer);stage=4;}
  const me=snapshot.me;
+ if(!changed&&game?.version===2&&game.phase==='intro'&&document.activeElement?.id==='speech')return;
  // Не заменяем набираемый текст, когда приходит подтверждение другого делегата.
- if(!changed&&me!=null&&((game?.phase==='choice'&&!game.choices[me]&&game.players[me].alive&&$('#choice-form'))||
+ if(!changed&&me!=null&&((game?.phase==='choice'&&!game.choices[me]&&game.players[me]?.alive&&$('#choice-form'))||
    (game?.phase==='intro'&&!snapshot.introduced.includes(me)&&$('#net-intro'))||
    (game?.phase==='report')))return;
  if(!changed&&me===null&&$('#nickname')){
@@ -119,7 +121,8 @@ async function commit(data){
   if(entering&&!remember(code,key))throw Error('Разрешите хранение данных сайта, чтобы вернуться под своим ником.');
   const response=await api(code,key,{...data,operation:pendingAction.operation});
   if(entering){sessionKey=key;roomCode=code;history.replaceState({},'',location.pathname+'?room='+code);}
-  pendingAction=null;netError='';adopt(response);if(modal.open&&['group','leave','accept','decline'].includes(data.type))diplomacy();
+  pendingAction=null;netError='';adopt(response);if(modal.open&&['group','invite','leave','accept','decline'].includes(data.type))diplomacy();
+  if(data.type==='message')allianceChat(data.group);
   netStatus('Связь с комнатой установлена');
  }catch(e){
   netError=e.message;
@@ -129,12 +132,14 @@ async function commit(data){
 }
 function netSubmit(form){
  if(form.id==='net-entry'){nickDraft=$('#nickname').value;commit({type:roomCode?'join':'create',name:nickDraft,scenario:netScenario});return;}
- const when={phase:game.phase,round:game.round};
+ const when={phase:game.phase,round:game.round,turn:game.turn};
+ if(form.id==='alliance-chat'){commit({...when,type:'message',group:Number(form.dataset.group),text:$('#message-text').value});return;}
  if(form.id==='net-intro')commit({...when,type:'intro',text:$('#speech').value});
  if(form.id==='choice-form')commit({...when,type:'choice',action:$('[name=action]:checked',form).value,text:$('#reform').value,launch:Number($('#launch').value),target:$('#target').value===''?null:Number($('#target').value)});
  if(form.id==='coal-form')commit({...when,type:'group',name:$('#gname').value,color:$('[name=color]:checked',form).value,invite:$$('[name=invite]:checked',form).map(i=>Number(i.value))});
 }
 async function netClick(a,el){
+ if(game?.version===2&&['intro','nextSpeech','countNight','beginChoice','advance','reveal'].includes(a)){await commit({type:a,phase:game.phase,round:game.round,turn:game.turn,text:$('#speech')?.value||''});return;}
  if(a==='roomQR'){showRoomQR();return;}
  if(a==='brief'){const s=SCENARIOS[netRoom?.scenario||netScenario];infoModal(s.title,'<p>'+escapeHTML(s.story)+'</p>');return;}
  if(a==='rules'){rules();return;}if(a==='journal'){journal();return;}if(a==='close'){modal.close();return;}
@@ -153,6 +158,6 @@ async function netClick(a,el){
 if(networkMode){
  sessionKey=roomCode?loadKey(roomCode):'';
  netStatus(roomCode?'Подключение к комнате':'Сетевая игра');
- netRender();refresh();setInterval(refresh,1800);
+ netRender();refresh();setInterval(refresh,1200);
  window.addEventListener('online',refresh);window.addEventListener('focus',refresh);
-}
+}else render();

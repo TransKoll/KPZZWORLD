@@ -5,7 +5,7 @@ const networkMode=location.protocol!=='file:' && !new URLSearchParams(location.s
 const SAVE='five-reforms.v1', DRAFT='five-reforms.lobby.v1';
 function read(key) {try {return JSON.parse(localStorage.getItem(key));} catch {return null;}}
 let game=networkMode?null:read(SAVE), setup=read(DRAFT) || {scenario:RULES.scenarios[0],names:['Игрок 1','Игрок 2','Игрок 3','Игрок 4']};
-if(!game?.version || game.version!==1) game=null;
+if(!game?.version || ![1,2].includes(game.version)) game=null;
 if(!RULES.scenarios.includes(setup.scenario)) setup.scenario=RULES.scenarios[0];
 let privateView=false, speechView=false, stage=4, timer=0, speaker=0, storageOK=true;
 const main=$('#main'), modal=$('#modal');
@@ -23,13 +23,13 @@ window.addEventListener('pageshow',e=>{if(!networkMode && e.persisted)reloadPubl
 document.addEventListener('visibilitychange',()=>{if(!networkMode && document.hidden && privateView){privateView=false;render();}});
 function scene(){return SCENARIOS[game?.scenario || setup.scenario];}
 function header(){
-  $('#header').innerHTML='<div class="bar"><div class="brand">'+emblem+'<span>ПЯТЬ РЕФОРМ</span></div><span class="brand-line"></span><nav aria-label="Навигация">'+btn('home',icon('grid',15)+' Штаб','nav active')+btn('rules',icon('book',16)+' Правила','nav')+btn('journal',icon('log',16)+' Журнал','nav')+'</nav><div class="online"><i class="status-dot"></i> Локальная сессия</div></div>';
+  $('#header').innerHTML='<div class="bar"><div class="brand">'+emblem+'<span>МИРОВОЙ КРИЗИС</span></div><span class="brand-line"></span><nav aria-label="Навигация">'+btn('home',icon('grid',15)+' Штаб','nav active')+btn('rules',icon('book',16)+' Как играть','nav')+btn('journal',icon('log',16)+' Журнал','nav')+'</nav><div class="online"><i class="status-dot"></i> Локальная сессия</div></div>';
 }
 function heading(kicker,title,sub,side=''){
   return '<div class="page-head"><div><div class="eyebrow"><span class="gold-line"></span>'+kicker+'</div><h1>'+title+'</h1><p>'+sub+'</p></div>'+side+'</div>'+phaseTrack();
 }
 function phaseTrack(){
- if(!game || game.phase==='intro' || game.phase==='final')return '';
+ if(game?.version===2 || !game || game.phase==='intro' || game.phase==='final')return '';
  const current={negotiation:0,choice:1,sealed:2,report:stage<4?2:3}[game.phase];
  const labels=['Переговоры','Тайный выбор','Раскрытие','Итоги'];
  return '<ol class="phase-track" aria-label="Этапы раунда">'+labels.map((label,i)=>
@@ -37,6 +37,7 @@ function phaseTrack(){
 }
 const panelHead=(ic,title,meta='')=>'<div class="panel-head"><h2>'+icon(ic,19)+title+'</h2>'+meta+'</div>';
 function renderSetup(){
+ if(setup.scenario==='summit'){showSetup();return;}
 
   const cards=RULES.scenarios.map((key,i)=>{
     const item=SCENARIOS[key], active=key===setup.scenario;
@@ -55,6 +56,7 @@ function infoModal(title,body,extra=''){
   if(!modal.open)modal.showModal();
 }
 function rules(){
+ if(!game||game.version===2){showGuide();return;}
  const r=RULES;
  infoModal('Правила партии','<p>Каждый игрок возглавляет страну. Чтобы победить, переживите кризис и наберите больше всех очков.</p>'+
  '<h3>Начало и переговоры</h3><p>В нулевом раунде изучите тайную карточку, затем представьте страну, её курс и реакцию на кризис. С первого раунда создавайте коалиции. Приглашения добровольны. Союзники могут вести личные переговоры и выбирать друг друга целью.</p>'+
@@ -95,7 +97,7 @@ function renderTransfer(p,intro){
     '<div class="readiness"><span class="micro">ГОТОВНОСТЬ '+pad(ready)+' / '+pad(total)+'</span><div>'+ (intro?game.players:survivors(game)).map(q=>'<span class="ready-name">'+icon((intro?q.id<game.intro:!!game.choices[q.id])?'check':'person',14)+' '+escapeHTML(q.name)+'</span>').join('')+'</div></div>';
 }
 function secretCard(p){
- return '<section class="panel secret">'+panelHead('lock','Тайная карточка')+'<div class="secrets"><div><span class="micro">ВЫНУЖДЕННЫЙ СОЮЗНИК</span><strong>'+game.players[p.ally].country+'</strong></div><div><span class="micro">ВРАГ</span><strong>'+game.players[p.enemy].country+'</strong></div></div></section>';
+ return '<section class="panel secret">'+panelHead('lock','Тайная карточка')+'<div class="secrets"><div><span class="micro">ВЫНУЖДЕННЫЙ СОЮЗНИК</span><strong>'+(p.allyCountry||game.players[p.ally].country)+'</strong></div><div><span class="micro">ВРАГ</span><strong>'+(p.enemyCountry||game.players[p.enemy].country)+'</strong></div></div></section>';
 }
 function renderIntro(){
  const p=game.players[game.intro];
@@ -106,9 +108,9 @@ function renderIntro(){
  main.innerHTML=heading('РАУНД 00 · СЛОВО ДЕЛЕГАТУ',p.country,escapeHTML(p.name)+' · '+p.culture)+
  '<div class="lower"><section class="panel">'+panelHead('flag','Обращение к совету')+'<p>Представьте страну, обозначьте политический курс и расскажите, как вы ответите на кризис.</p><label for="speech">Тезисы выступления <small>по желанию</small></label><textarea id="speech" maxlength="600" placeholder="Наше первое решение…"></textarea>'+btn('introDone','Завершить выступление '+icon('arrow'),'primary')+'</section>'+scenarioBrief()+'</div>';
 }
-function scenarioBrief(){return '<aside class="panel scene-note"><img src="assets/'+game.scenario+'.jpg" alt=""><div><span class="micro">СВОДКА КРИЗИСА</span><h2>'+scene().title+'</h2><p>'+scene().story+'</p></div></aside>';}
-function countryList(){return '<div class="country-list">'+game.players.map(p=>'<article class="country '+(!p.alive?'out':'')+'"><div><strong>'+p.country+'</strong><small>'+escapeHTML(p.name)+'</small></div><div class="country-progress" aria-label="Реформ: '+p.reforms+'">'+Array.from({length:RULES.threshold},(_,i)=>'<i class="'+(i<p.reforms?'on':'')+'"></i>').join('')+'<small>'+p.reforms+' / '+RULES.threshold+'</small></div><div class="stock">'+icon('shield',14)+p.shields+' '+icon('bomb',14)+p.bombs+'</div><span class="micro">'+(!p.alive?'ВЫБЫЛА':p.reformed!==null?'ИММУНИТЕТ':'В СТРОЮ')+'</span></article>').join('')+'</div>';}
-function mapPanel(reveal=false){return '<section class="map-panel"><div class="map-caption"><span>'+icon('globe',14)+' КАРТА РЕГИОНА</span><span>'+scene().title.toUpperCase()+'</span></div>'+tacticalMap(game,reveal?stage:4)+'</section>';}
+function scenarioBrief(){return '<aside class="panel scene-note"><img src="assets/'+sceneArt(game.scenario)+'" alt=""><div><span class="micro">СВОДКА КРИЗИСА</span><h2>'+scene().title+'</h2><p>'+scene().story+'</p></div></aside>';}
+function countryList(){return '<div class="country-list">'+game.players.map(p=>'<article style="border-left:3px solid '+(game.groups.find(g=>g.members.length>1&&g.members.includes(p.id))?.color||'transparent')+'" class="country '+(!p.alive?'out':'')+'"><div><strong>'+p.country+'</strong><small>'+escapeHTML(p.name)+'</small></div><div class="country-progress" aria-label="Реформ: '+p.reforms+'">'+Array.from({length:reformGoal(game)},(_,i)=>'<i class="'+(i<p.reforms?'on':'')+'"></i>').join('')+'<small>'+p.reforms+' / '+reformGoal(game)+'</small></div><div class="stock">'+icon('shield',14)+p.shields+' '+icon('bomb',14)+p.bombs+'</div><span class="micro">'+(!p.alive?'ВЫБЫЛА':p.reformed!==null?'ИММУНИТЕТ':'В СТРОЮ')+'</span></article>').join('')+'</div>';}
+function mapPanel(reveal=false){if(game.version===2)return worldBoard();return '<section class="map-panel"><div class="map-caption"><span>'+icon('globe',14)+' КАРТА РЕГИОНА</span><span>'+scene().title.toUpperCase()+'</span></div>'+tacticalMap(game,reveal?stage:4)+'</section>';}
 function coalitionList(){
  return game.groups.length?game.groups.map(g=>'<div class="group-row"><i style="background:'+g.color+'"></i><div><strong>'+escapeHTML(g.name)+'</strong><small>'+g.members.map(i=>game.players[i].country+(game.players[i].alive?'':' (выбыла)')).join(', ')+'</small>'+(g.pending.length?'<small>Приглашены: '+g.pending.map(i=>game.players[i].country).join(', ')+'</small>':'')+'</div></div>').join(''):'<p class="hint">Пока нет коалиций. Предложите другим странам союз.</p>';
 }
@@ -119,13 +121,14 @@ function renderTable(){
 const COALITION_COLORS=['#f0b553','#8abade','#9ac9a7','#ce94ac','#c4a6ea','#d38a65'];
 function diplomacy(){
  const active=survivors(game);if(networkMode)speaker=netRoom.me;if(!active.some(p=>p.id===speaker))speaker=active[0].id;
+ const myGroup=game.version===2&&game.groups.find(g=>g.members.includes(speaker));
  const groups=game.groups.map(g=>'<div class="group-row"><i style="background:'+g.color+'"></i><div><strong>'+escapeHTML(g.name)+'</strong><small>'+g.members.map(i=>game.players[i].country).join(', ')+'</small></div><div class="group-actions">'+(g.pending.includes(speaker)?btn('accept','Вступить','secondary','data-g="'+g.id+'"')+btn('decline','Отказаться','text-button','data-g="'+g.id+'"'):g.members.includes(speaker)?btn('leave','Выйти','text-button','data-g="'+g.id+'"'):'')+'</div></div>').join('');
- infoModal('Переговоры о коалициях',(networkMode?'<p>Делегат · '+escapeHTML(game.players[speaker].name)+' · '+game.players[speaker].country+'</p>':'<label for="speaker">Слово у делегата</label><select id="speaker">'+active.map(p=>'<option value="'+p.id+'" '+(p.id===speaker?'selected':'')+'>'+escapeHTML(p.name)+' · '+p.country+'</option>').join('')+'</select><p class="hint">Передайте устройство выбранному делегату. Он отвечает на свои приглашения и предлагает союзы.</p>')+groups+'<h3>Предложить коалицию</h3><form id="coal-form"><label for="gname">Название</label><input id="gname" required maxlength="40" placeholder="Название коалиции"><fieldset><legend>Цвет коалиции</legend><div class="swatches">'+COALITION_COLORS.map((c,i)=>'<label style="--swatch:'+c+'"><input type="radio" name="color" value="'+c+'" '+(!i?'checked':'')+'><span></span><b class="sr">'+['Янтарный','Голубой','Зелёный','Розовый','Сиреневый','Медный'][i]+'</b></label>').join('')+'</div></fieldset><fieldset><legend>Пригласить страны</legend>'+active.filter(p=>p.id!==speaker).map(p=>'<label class="check-row"><input type="checkbox" name="invite" value="'+p.id+'">'+p.country+' · '+escapeHTML(p.name)+'</label>').join('')+'</fieldset><p class="form-error" role="alert"></p><button class="primary">Отправить приглашения</button></form>');
+ infoModal('Переговоры о коалициях',(networkMode?'<p>Делегат · '+escapeHTML(game.players[speaker].name)+' · '+game.players[speaker].country+'</p>':'<label for="speaker">Слово у делегата</label><select id="speaker">'+active.map(p=>'<option value="'+p.id+'" '+(p.id===speaker?'selected':'')+'>'+escapeHTML(p.name)+' · '+p.country+'</option>').join('')+'</select><p class="hint">Передайте устройство выбранному делегату. Он отвечает на свои приглашения и предлагает союзы.</p>')+groups+(myGroup?'<h3>Пригласить в свой союз</h3>'+active.filter(p=>!myGroup.members.includes(p.id)&&!myGroup.pending.includes(p.id)).map(p=>btn('invite',p.country,'secondary','data-g="'+myGroup.id+'" data-to="'+p.id+'"')).join(''):'<h3>Предложить коалицию</h3><form id="coal-form"><label for="gname">Название</label><input id="gname" required maxlength="40" placeholder="Название коалиции"><fieldset><legend>Цвет коалиции</legend><div class="swatches">'+COALITION_COLORS.map((c,i)=>'<label style="--swatch:'+c+'"><input type="radio" name="color" value="'+c+'" '+(!i?'checked':'')+'><span></span><b class="sr">'+['Янтарный','Голубой','Зелёный','Розовый','Сиреневый','Медный'][i]+'</b></label>').join('')+'</div></fieldset><fieldset><legend>Пригласить страны</legend>'+active.filter(p=>p.id!==speaker).map(p=>'<label class="check-row"><input type="checkbox" name="invite" value="'+p.id+'">'+p.country+' · '+escapeHTML(p.name)+'</label>').join('')+'</fieldset><p class="form-error" role="alert"></p><button class="primary">Отправить приглашения</button></form>'));
 }
 function renderChoice(p=nextVoter(game)){
  if(!networkMode && !privateView){renderTransfer(p,false);return;}
  main.innerHTML=heading('РАУНД '+pad(game.round)+' · ЛИЧНЫЙ ЭКРАН',p.country,escapeHTML(p.name)+' · '+p.culture)+
- '<div class="lower"><form class="panel" id="choice-form">'+panelHead('target','Основное действие')+'<fieldset><legend class="sr">Выберите одно действие</legend><div class="action-options">'+[['reform','file','Реформа',false],['shield','shield','Щит',p.shields>=RULES.shields],['bomb','bomb','Бомба',p.bombs>=RULES.bombs]].map(([val,ic,label,disabled],i)=>'<label><input type="radio" name="action" value="'+val+'" '+(disabled?'disabled':'')+' '+(!i?'checked':'')+'><span>'+icon(ic,21)+label+(disabled?'<small>Склад полон</small>':'')+'</span></label>').join('')+'</div></fieldset><div id="reform-field"><label for="reform">Текст реформы</label><textarea id="reform" required placeholder="Как изменится жизнь в стране?"></textarea></div><fieldset class="launch"><legend>Запуск бомб</legend><p class="hint">Весь залп направляется в одну страну.</p><div class="inline-inputs"><label>Количество<select id="launch"></select></label><label>Цель<select id="target"><option value="">Выберите страну</option>'+survivors(game).filter(q=>q.id!==p.id).map(q=>'<option value="'+q.id+'">'+q.country+(q.reformed!==null?' · неуязвима':'')+'</option>').join('')+'</select></label></div></fieldset><p class="form-error" role="alert"></p><button class="primary full">Подтвердить решение '+icon('check')+'</button></form><div>'+secretCard(p)+'<section class="panel">'+panelHead('shield','Запасы страны')+'<p>Щиты · '+p.shields+' / '+RULES.shields+'　 Бомбы · '+p.bombs+' / '+RULES.bombs+'</p><p>Принято реформ · '+p.reforms+'</p></section></div></div>';
+ '<div class="lower"><form class="panel" id="choice-form">'+panelHead('target','Основное действие')+'<fieldset><legend class="sr">Выберите одно действие</legend><div class="action-options">'+[['reform','file','Реформа',false],['shield','shield','Щит',game.version!==2&&p.shields>=RULES.shields],['bomb','bomb','Бомба',game.version!==2&&p.bombs>=RULES.bombs]].map(([val,ic,label,disabled],i)=>'<label><input type="radio" name="action" value="'+val+'" '+(disabled?'disabled':'')+' '+(!i?'checked':'')+'><span>'+icon(ic,21)+label+(disabled?'<small>Склад полон</small>':'')+'</span></label>').join('')+'</div></fieldset><div id="reform-field"><label for="reform">Текст реформы</label><textarea id="reform" required placeholder="Как изменится жизнь в стране?"></textarea></div><fieldset class="launch"><legend>Запуск бомб</legend><p class="hint">Весь залп направляется в одну страну.</p><div class="inline-inputs"><label>Количество<select id="launch"></select></label><label>Цель<select id="target"><option value="">Выберите страну</option>'+survivors(game).filter(q=>q.id!==p.id).map(q=>'<option value="'+q.id+'">'+q.country+(q.reformed!==null?' · неуязвима':'')+'</option>').join('')+'</select></label></div></fieldset><p class="form-error" role="alert"></p><button class="primary full">Подтвердить решение '+icon('check')+'</button></form><div>'+secretCard(p)+'<section class="panel">'+panelHead('shield','Запасы страны')+'<p>Щиты · '+p.shields+(game.version===2?'':' / '+RULES.shields)+'　 Бомбы · '+p.bombs+(game.version===2?'':' / '+RULES.bombs)+'</p><p>Принято реформ · '+p.reforms+'</p></section></div></div>';
  updateLaunch();
 }
 function updateLaunch(){
@@ -138,7 +141,7 @@ function renderSealed(){main.innerHTML=heading('РАУНД '+pad(game.round)+' �
 const stages=['Решения стран','Запуск бомб','Работа щитов','Итоги раунда'];
 function renderReport(){
  const complete=stage>=4, events=complete?game.last.events.flat():game.last.events[stage];
- main.innerHTML=heading('РАУНД '+pad(game.round)+' · ОБЩЕЕ РАСКРЫТИЕ',complete?'Итоги раунда':stages[stage],complete?'Все решения исполнены одновременно.':'Раскрытие подтверждённых решений.',complete?btn('advance',game.reason?'Подвести итоги '+icon('arrow'):'Следующий раунд '+icon('arrow'),'primary'):btn('skip','Пропустить анимацию','secondary'))+
+ main.innerHTML=heading('РАУНД '+pad(game.round)+' · ОБЩЕЕ РАСКРЫТИЕ',complete?'Итоги раунда':stages[stage],complete?'Все решения исполнены одновременно.':'Раскрытие подтверждённых решений.',complete?btn('advance',game.version===2&&game.last.lost.length?'Дать прощальное слово':game.reason?'Подвести итоги '+icon('arrow'):'Следующая ночь '+icon('arrow'),'primary'):btn('skip','Пропустить анимацию','secondary'))+
  mapPanel(true)+'<div class="steps">'+stages.map((s,i)=>'<span class="'+(stage===i?'current':'')+'">'+pad(i+1)+' '+s+'</span>').join('')+'</div><section class="panel">'+panelHead('log',complete?'События раунда':stages[stage])+'<ul class="events">'+(events.length?events:['Событий в этой фазе нет.']).map(t=>'<li>'+escapeHTML(t)+'</li>').join('')+'</ul></section>';
 }
 function tick(){if(stage>=4||game?.phase!=='report')return;timer=setTimeout(()=>{stage++;renderReport();tick();},1600);}
@@ -154,7 +157,7 @@ function render(focus=false){
  document.documentElement.style.setProperty('--scenario',scene().color);
  document.body.classList.toggle('in-game',Boolean(game));
  header();
- if(!game)renderSetup();else ({intro:renderIntro,negotiation:renderTable,choice:renderChoice,sealed:renderSealed,report:renderReport,final:renderFinal})[game.phase]();
+ if(!game)renderSetup();else if(game.version===2)showRender();else ({intro:renderIntro,negotiation:renderTable,choice:renderChoice,sealed:renderSealed,report:renderReport,final:renderFinal})[game.phase]();
  if(focus){window.scrollTo(0,0);main.focus({preventScroll:true});}
 }
 document.addEventListener('input',e=>{
@@ -185,6 +188,12 @@ document.addEventListener('submit',e=>{
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-act]');if(!el || el.disabled)return;
  const a=el.dataset.act;
+ if(a==='allianceChat'){allianceChat(Number(el.dataset.g));return;}
+ if(a==='invite'){
+  const group=Number(el.dataset.g),target=Number(el.dataset.to);
+  if(networkMode){commit({type:'invite',group,target,phase:game.phase,round:game.round});return;}
+  game.groups.find(g=>g.id===group).pending.push(target);persist();render();diplomacy();return;
+ }
  if(networkMode){netClick(a,el);return;}
  if(a==='close'){modal.close();return;}
  if(a==='rules'){rules();return;}
@@ -201,15 +210,16 @@ document.addEventListener('click',e=>{
  else if(a==='introDone'){
   const p=game.players[game.intro];p.speech=$('#speech').value.trim();
   game.log.push({round:0,events:[p.country+' · '+p.name+' представляет страну.'+(p.speech?' «'+p.speech+'»':'')]});
-  game.intro++;speechView=false;if(game.intro===game.players.length){game.phase='negotiation';game.round=1;}
+  game.intro++;speechView=false;if(game.version===2)nextSpeech(game);else if(game.intro===game.players.length){game.phase='negotiation';game.round=1;}
  }else if(a==='diplomacy'){diplomacy();return;}
  else if(['accept','decline','leave'].includes(a)){
   const g=game.groups.find(g=>g.id===Number(el.dataset.g));if(!g)return;
   if(a==='leave'){g.members=g.members.filter(i=>i!==speaker);if(!g.members.length)game.groups=game.groups.filter(x=>x!==g);}
-  else {if(!g.pending.includes(speaker))return;g.pending=g.pending.filter(i=>i!==speaker);if(a==='accept')g.members.push(speaker);}
+  else {if(game.version===2&&a==='accept'&&game.groups.some(c=>c.members.includes(speaker))){infoModal('Вы уже в союзе','<p>Сначала выйдите из текущего союза.</p>');return;}if(!g.pending.includes(speaker))return;g.pending=g.pending.filter(i=>i!==speaker);if(a==='accept')g.members.push(speaker);}
   game.log.push({round:game.round,events:[game.players[speaker].country+({accept:' вступает в коалицию ',decline:' отклоняет приглашение в коалицию ',leave:' покидает коалицию '}[a])+'«'+g.name+'».']});
   persist();render();diplomacy();return;
- }else if(a==='beginChoice'){game.phase='choice';privateView=false;}
+ }else if(game?.version===2&&['beginChoice','reveal','nextSpeech','countNight','advance'].includes(a)){showStep(game,a);privateView=false;}
+ else if(a==='beginChoice'){game.phase='choice';privateView=false;}
  else if(a==='reveal'){resolveRound(game);stage=matchMedia('(prefers-reduced-motion: reduce)').matches?4:0;persist();render(true);tick();return;}
  else if(a==='skip'){clearTimeout(timer);stage=4;render(true);return;}
  else if(a==='advance'){if(game.reason)game.phase='final';else{game.round++;game.phase='negotiation';}}
@@ -219,4 +229,4 @@ document.addEventListener('click',e=>{
  persist();render(true);
 });
 modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close();}});
-if(!networkMode)render();
+
