@@ -95,12 +95,14 @@ function adopt(snapshot){
  if(snapshot.unchanged||netRoom&&snapshot.revision<netRoom.revision)return;
  const old=netRoom,oldGame=game,changed=old?.phase!==snapshot.phase||old?.me!==snapshot.me||oldGame?.round!==snapshot.game?.round||oldGame?.turn!==snapshot.game?.turn;
  netRoom=snapshot;game=snapshot.game||null;refreshMessages();
+ if(snapshot.serverNow)serverClockOffset=snapshot.serverNow-Date.now();
+ if(!changed&&game)updateClock();
  $('#room-chat-button').hidden=snapshot.me==null;
  renderRoomMessages();
  if(!changed&&old?.playRevision!=null&&old.playRevision===snapshot.playRevision)return;
  if(changed){if(modal.open&&!$('#room-chat'))modal.close();clearTimeout(timer);stage=4;}
  const me=snapshot.me;
- if(!changed&&game?.version===2&&game.phase==='intro'&&document.activeElement?.id==='speech')return;
+ if(!changed&&game?.version===2&&game.phase==='intro'&&($('#speech')?.value||document.activeElement?.id==='speech'))return;
  // Не заменяем набираемый текст, когда приходит подтверждение другого делегата.
  if(!changed&&me!=null&&((game?.phase==='choice'&&!game.choices[me]&&game.players[me]?.alive&&$('#choice-form'))||
    (game?.phase==='intro'&&!snapshot.introduced.includes(me)&&$('#net-intro'))||

@@ -11,11 +11,18 @@ function showGuide(){
  infoModal('Как играть в «Мировой кризис»','<p>Ведущий создаёт комнату и отправляет ссылку. От 4 до 12 президентов вводят ники и собираются в общем звонке. Ведущий передаёт слово и открывает этапы.</p><h3>Приветственный круг</h3><p>Изучите карточку страны, вынужденного союзника и тайного врага. За минуту представьте страну и предложите дипломатические отношения. После круга все обсуждают союзы 60–90 секунд. Участники публично созданного союза могут переписываться лично.</p><h3>Ночь</h3><p>Отправьте ведущему одно тайное решение: построить бомбу, построить щит или провести экономическую реформу. Придумайте её содержание. Любая реформа успешна. Можно дополнительно отправить любое число своих бомб в одну страну, даже союзную. Новую бомбу можно запустить сразу.</p><h3>Утро и прощание</h3><p>Каждому президенту даётся минута. Объявите ход и объясните его. После выступлений у всех есть 60–90 секунд на обсуждение. Затем ведущий объявляет последствия. Один щит перехватывает одну бомбу. Построенный этой ночью щит уже защищает страну. Если бомб больше, страна выбывает. У её президента есть 30 секунд на прощание.</p><h3>Очки и победа</h3><p>Пережив шестую реформу, страна становится неуязвимой. Первые три места дают 3, 2 и 1 очко. В ночь шестой реформы удар ещё может уничтожить страну. Выживший получает 2 очка за живого вынужденного союзника. Уничтоженный враг приносит 2 очка, живой отнимает 2.</p><p>Если несколько стран пережили шестую реформу одной ночью, места в этой версии идут по порядку утренних выступлений. При равенстве итоговых очков выжившие лидеры делят победу.</p><p>Игра завершается, когда три страны пережили шестую реформу или осталось не больше трёх президентов. Побеждает выжившая страна с наибольшим числом очков.</p><p><a href="https://www.youtube.com/watch?v=dxTTN_tQd7c&amp;t=467s" target="_blank" rel="noopener">Посмотреть объяснение ведущего в выпуске ↗</a></p>');
 }
 function worldBoard(){return '<section class="panel"><img width="720" style="width:100%;height:auto" src="assets/summit.svg" alt="Карта мира"><h2>Страны за столом</h2>'+countryList()+'</section>';}
-function clockLine(seconds){return '<p class="hint">Осталось времени · <strong data-clock="'+seconds+'"></strong></p>';}
+let serverClockOffset=0;
+function clockLine(){
+ const controls=!networkMode||netRoom.host?'<div class="timer-actions">'+btn('timerToggle','Пауза','secondary')+btn('timerExtend','+30 секунд','secondary')+btn('timerReset','Сначала','secondary','title="Запустить таймер этого этапа заново"')+'</div>':'';
+ return '<section class="host-clock" aria-label="Таймер этапа"><div><small>Таймер этапа</small><strong data-clock role="timer"></strong><span data-clock-state></span></div>'+controls+'</section>';
+}
 function updateClock(){
  const el=$('[data-clock]');if(!el||!game)return;
- const left=Math.max(0,Number(el.dataset.clock)-Math.floor((Date.now()-game.startedAt)/1000));
- el.textContent=left?Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'время вышло';
+ const left=Math.ceil(remainingTime(game,Date.now()+(networkMode?serverClockOffset:0))/1000);
+ const paused=game.clock?.pausedMs!=null;
+ el.textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+ $('[data-clock-state]').textContent=paused?'На паузе':left?'':'Время вышло';
+ const toggle=$('[data-act=timerToggle]');if(toggle)toggle.textContent=paused?'Продолжить':'Пауза';
 }
 setInterval(updateClock,500);
 function allianceChat(id){
@@ -65,6 +72,17 @@ function showRender(){
   main.innerHTML=heading('ПРОЩАЛЬНОЕ СЛОВО',p.country+' · '+escapeHTML(p.name),'Страна выбывает. Президент может обратиться к остальным.',control('nextSpeech','Завершить прощание'))+clockLine(30);break;
  }
  case 'final':renderFinal();break;
+ }
+ if(!networkMode&&g.phase==='intro')main.insertAdjacentHTML('beforeend',clockLine());
+ if(host&&['intro','morning','farewell'].includes(g.phase)){
+  const order=g.phase==='intro'?g.players:g.phase==='morning'?roundOrder(g):g.last.lost.map(id=>g.players[id]);
+  const upcoming=order.slice(g.turn+1);
+  const queue='<aside class="speaker-queue"><strong>Дальше по очереди</strong><p>'+ (upcoming.length?upcoming.map(p=>escapeHTML(p.name)).join(' → '):'Это последнее выступление в круге.')+'</p></aside>';
+  $('.host-clock')?.insertAdjacentHTML('afterend',queue);
+ }
+ if(host&&networkMode&&g.phase==='choice'){
+  const waiting=survivors(g).filter(p=>!g.choices[p.id]);
+  $('.ready-list')?.insertAdjacentHTML('beforebegin','<aside class="speaker-queue"><strong>Ждём ночной ход</strong><p>'+waiting.map(p=>escapeHTML(p.name)).join(', ')+'</p></aside>');
  }
  if(g.phase!=='final')main.insertAdjacentHTML('beforeend',allianceTools(me));
  updateClock();refreshMessages();

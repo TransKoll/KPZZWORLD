@@ -109,10 +109,21 @@ function roundOrder(g){
  const living=survivors(g), start=g.round%g.players.length;
  return [...living.filter(p=>p.id>=start),...living.filter(p=>p.id<start)];
 }
-function enterPhase(g,phase){g.phase=phase;g.turn=0;g.startedAt=Date.now();}
+function timedSeconds(phase){return {intro:60,morning:60,negotiation:90,debate:90,farewell:30}[phase]||0;}
+function remainingTime(g,now){
+ return g.clock?.pausedMs??Math.max(0,(g.clock?.until??(g.startedAt+timedSeconds(g.phase)*1000))-now);
+}
+function adjustTimer(g,command,now){
+ const remaining=remainingTime(g,now);
+ if(command==='pause')g.clock={pausedMs:remaining};
+ if(command==='resume')g.clock={until:now+remaining};
+ if(command==='extend')g.clock=g.clock?.pausedMs!=null?{pausedMs:remaining+30000}:{until:now+remaining+30000};
+ if(command==='reset')g.clock={until:now+timedSeconds(g.phase)*1000};
+}
+function enterPhase(g,phase){g.phase=phase;g.turn=0;g.startedAt=Date.now();delete g.clock;}
 function nextSpeech(g){
  const order=g.phase==='intro'?g.players:g.phase==='farewell'?g.last.lost.map(i=>g.players[i]):roundOrder(g);
- if(++g.turn<order.length){g.startedAt=Date.now();return;}
+ if(++g.turn<order.length){g.startedAt=Date.now();delete g.clock;return;}
  if(g.phase==='intro'){enterPhase(g,'negotiation');return;}
  if(g.phase==='morning'){enterPhase(g,'debate');return;}
  finishDay(g);

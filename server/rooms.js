@@ -25,6 +25,7 @@ function view(room,id){
  result.playRevision=room.playRevision??room.revision;
  result.members=room.members.map((m,i)=>({name:m.name,id:i-(show?1:0)}));
  if(!g)return result;
+ result.serverNow=Date.now();
  result.game={version:g.version,turn:g.turn,startedAt:g.startedAt,spoken:show?disclosed(g):[],scenario:g.scenario,round:g.round,phase,groups:g.groups.map(({messages,...group})=>({...group,messages:group.members.includes(seat)?messages||[]:[]})),log:g.log,last:g.last,reason:g.reason,
   choices:Object.fromEntries(Object.keys(g.choices).map(i=>[i,true])),
   players:g.players.map(({ally,enemy,...p})=>{
@@ -33,6 +34,7 @@ function view(room,id){
    return known?{...p,ally,enemy,allyCountry:g.players[ally].country,enemyCountry:g.players[enemy].country}:p;
   })};
  if(show&&id===0)result.game.hostChoices=Object.entries(g.choices).map(([id,c])=>({id:Number(id),...c}));
+ result.game.clock=g.clock;
  result.introduced=room.introduced;
  return result;
 }
@@ -45,6 +47,11 @@ function changeRoom(room,id,d){
  }
  requireRoom(g && d.phase===g.phase && d.round===g.round,'Этап изменился. Обновите комнату.');
  const show=g.version===2,seat=id-(show?1:0),p=g.players[seat];
+ if(d.type==='timer'){
+  host();requireRoom(show&&timedSeconds(g.phase)&&g.turn===d.turn,'Этот таймер уже закрыт.');
+  requireRoom(['pause','resume','extend','reset'].includes(d.command),'Неизвестная команда таймера.',400);
+  adjustTimer(g,d.command,Date.now());return;
+ }
  if(show&&['beginChoice','reveal','advance','nextSpeech','countNight'].includes(d.type)){
   host();requireRoom(d.turn===g.turn,'Слово уже передано.');
   showStep(g,d.type);return;

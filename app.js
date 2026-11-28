@@ -188,6 +188,12 @@ document.addEventListener('submit',e=>{
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-act]');if(!el || el.disabled)return;
  const a=el.dataset.act;
+ if(['timerToggle','timerExtend','timerReset'].includes(a)){
+  const command=a==='timerToggle'?(game.clock?.pausedMs!=null?'resume':'pause'):a==='timerExtend'?'extend':'reset';
+  if(networkMode)commit({type:'timer',command,phase:game.phase,round:game.round,turn:game.turn});
+  else{adjustTimer(game,command,Date.now());persist();updateClock();}
+  return;
+ }
  if(a==='allianceChat'){allianceChat(Number(el.dataset.g));return;}
  if(a==='invite'){
   const group=Number(el.dataset.g),target=Number(el.dataset.to);

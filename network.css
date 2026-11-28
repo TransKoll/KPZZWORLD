@@ -33,3 +33,7 @@ body:has(#room-chat-button:not([hidden])) footer{padding-bottom:78px}
 #room-messages{padding:0;list-style:none;overflow:auto;max-height:38dvh;min-height:4rem;overflow-wrap:anywhere}
 #room-messages li{padding:8px 0;border-bottom:1px solid var(--line);white-space:pre-wrap}
 #room-messages strong{display:block;color:var(--amber)}
+
+.host-clock{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-block:1px solid var(--line);padding:14px 0;margin:14px 0}
+.host-clock>div:first-child{display:flex;align-items:baseline;flex-wrap:wrap;gap:10px}.host-clock [data-clock]{font:600 28px var(--mono);font-variant-numeric:tabular-nums}.host-clock [data-clock-state]{color:var(--amber)}
+.timer-actions{display:flex;gap:6px;flex-wrap:wrap}.timer-actions button{min-height:40px}.speaker-queue{margin:14px 0 22px}.speaker-queue p{margin:5px 0;overflow-wrap:anywhere}
