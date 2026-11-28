@@ -13,7 +13,16 @@ for(const file of files){
 const handler=`
 export default {async fetch(request,env){
  const pathname=new URL(request.url).pathname;
- if(pathname.startsWith('/api/'))return roomsAPI(request,env.DB);
+ if(pathname.startsWith('/api/')){
+  if(request.headers.get('Origin')!=='https://transkoll.github.io')return roomsAPI(request,env.DB);
+  const result=request.method==='OPTIONS'?new Response(null,{status:204}):await roomsAPI(request,env.DB);
+  result.headers.set('Access-Control-Allow-Origin','https://transkoll.github.io');
+  result.headers.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');
+  result.headers.set('Access-Control-Allow-Headers','Authorization, Content-Type');
+  result.headers.set('Access-Control-Max-Age','600');
+  result.headers.append('Vary','Origin');
+  return result;
+ }
  const file=resources[pathname==='/'?'/index.html':pathname];
  if(!Array.isArray(file))return new Response('Страница не найдена',{status:404});
  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405});

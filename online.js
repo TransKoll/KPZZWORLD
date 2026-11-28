@@ -121,7 +121,8 @@ function adopt(snapshot){
 async function api(code,key,body,since){
  const headers=key?{Authorization:'Bearer '+key}:{};
  if(body)headers['Content-Type']='application/json';
- const res=await fetch('/api/rooms/'+encodeURIComponent(code)+(since!=null?'?since='+since:''),{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(12000)});
+ const apiOrigin=location.origin==='https://transkoll.github.io'?'https://pyat-reform-sovet.praiseworthyarbor4.chatgpt.site':'';
+ const res=await fetch(apiOrigin+'/api/rooms/'+encodeURIComponent(code)+(since!=null?'?since='+since:''),{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(12000)});
  const result=await res.json();if(!res.ok)throw Error(result.error||'Сервер недоступен.');
  return result;
 }
