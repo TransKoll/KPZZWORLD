@@ -1,6 +1,10 @@
 'use strict';
 let netRoom=null, netBusy=false, netPolling=false, netEpoch=0, netError='', netScenario=RULES.scenarios[0];
 let roomCode=new URLSearchParams(location.search).get('room')||'', pendingCode='', pendingKey='', pendingAction=null;
+if(/^[0-9a-f]{24}https:\/\//.test(roomCode)){
+ const clean=new URL(location.href);clean.searchParams.set('room',roomCode.slice(0,24));
+ if(roomCode===roomCode.slice(0,24)+clean.href){roomCode=roomCode.slice(0,24);history.replaceState({},'',clean);}
+}
 let sessionKey='', nickDraft='', netDisposal=false;
 const randomHex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('');
 const roomKey=code=>'five-reforms.room.'+code;
@@ -28,7 +32,7 @@ function renderRoomMessages(){
  if(!messages.length)list.textContent='Пока нет сообщений.';
  for(const m of messages.filter(m=>m.id>seen)){
   const li=document.createElement('li'),name=document.createElement('strong');
-  li.dataset.id=m.id;name.textContent=m.name;li.append(name,document.createTextNode(m.text));list.append(li);
+  li.dataset.id=m.id;if(seen)li.classList.add('message-arrival');name.textContent=m.name;li.append(name,document.createTextNode(m.text));list.append(li);
  }
  while(list.children.length>messages.length)list.firstElementChild.remove();
  if(follow)list.scrollTop=list.scrollHeight;
@@ -116,6 +120,9 @@ function adopt(snapshot){
  }
  if(changed&&game?.phase==='report'&&oldGame?.phase==='sealed'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)stage=0;
  netRender();
+ if(changed&&game&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  $('.page-head')?.animate([{opacity:.4,transform:'translateX(-6px)'},{opacity:1,transform:'translateX(0)'}],{duration:240,easing:'ease-out'});
+ }
  if(changed){window.scrollTo(0,0);if(!modal.open)main.focus({preventScroll:true});if(stage<4)tick();}
 }
 async function api(code,key,body,since){

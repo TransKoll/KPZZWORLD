@@ -1,7 +1,18 @@
 const sceneArt=k=>k==='summit'?'summit.svg':k+'.jpg';
+// Координаты центров стран на равнопромежуточной карте Natural Earth.
+const atlasCentres={'Уганда':[32,1],'Казахстан':[67,48],'США':[-100,39],'Франция':[2,47],'Швейцария':[8,47],'Япония':[138,37],'Германия':[10,51],'Великобритания':[-2,55],'Швеция':[15,62],'Китай':[104,35],'ОАЭ':[54,24],'КНДР':[127,40]};
+function councilAtlas(players){
+ const hero=!players;
+ const pins=(players||Object.keys(atlasCentres).map(country=>({country,alive:true}))).map(p=>{
+  const pos=atlasCentres[p.country];if(!pos)return '';
+  const x=(180+pos[0])*2,y=(82-pos[1])*2;
+  return '<g transform="translate('+x+' '+y+')" class="atlas-pin '+(p.alive?'':'eliminated')+'"><title>'+escapeHTML(p.country+(p.name?' · '+p.name:''))+'</title>'+(p.alive?'<circle r="4.8"/><circle r="1.6"/>':'<path d="m-3-3 6 6m0-6-6 6"/>')+'</g>';
+ }).join('');
+ return '<svg class="council-atlas" viewBox="0 0 720 283" role="img" aria-label="'+(hero?'Карта двенадцати стран':'Страны текущей партии')+'"><image width="720" height="283" href="assets/summit.svg"/>'+(hero?'<g class="atlas-routes"><path pathLength="1" d="M160 86 Q250 -2 364 70 T568 94"/><path pathLength="1" d="M424 162 Q493 81 568 94 T636 90"/></g>':'')+pins+'</svg>';
+}
 function showEntrance(join){
  const blocked=join&&(netRoom.count>=12||netRoom.phase!=='lobby');
- main.innerHTML='<div class="net-entry"><section class="world"><img class="world-art" src="assets/summit.svg" alt=""><div class="world-caption"><h2>Мировой кризис</h2><p>Экономические реформы, тайные цели и переговоры президентов.</p></div></section><section class="entry-form"><h1>'+(join?'Вход в комнату':'Новая партия')+'</h1><p>'+(join?'Выберите ник, под которым будете представлять страну.':'Вы ведёте встречу. Пригласите по ссылке от 4 до 12 президентов и соберитесь в общем голосовом звонке.')+'</p>'+(join?'<p class="room-facts">'+netRoom.count+' из 12 мест занято</p>':'')+(blocked?'<p>Приём игроков завершён.</p>':'<form id="net-entry"><label for="nickname">Ваш ник</label><input id="nickname" autocomplete="nickname" maxlength="32" required value="'+escapeHTML(nickDraft)+'"><p class="form-error" role="alert">'+escapeHTML(netError)+'</p>'+netButton(join?'Войти в комнату':'Создать комнату')+'</form>')+'<div class="entry-foot">'+btn('rules','Как играть','text-button')+'<a href="?local=1">Игра на одном устройстве</a></div></section></div>';
+ main.innerHTML='<div class="net-entry"><section class="world atlas-cover"><div class="atlas-sheet">'+councilAtlas()+'</div><div class="world-caption"><h2>Мировой кризис</h2><p>Экономические реформы, тайные цели и переговоры президентов.</p></div></section><section class="entry-form"><h1>'+(join?'Вход в комнату':'Новая партия')+'</h1><p>'+(join?'Выберите ник, под которым будете представлять страну.':'Вы ведёте встречу. Пригласите по ссылке от 4 до 12 президентов и соберитесь в общем голосовом звонке.')+'</p>'+(join?'<p class="room-facts">'+netRoom.count+' из 12 мест занято</p>':'')+(blocked?'<p>Приём игроков завершён.</p>':'<form id="net-entry"><label for="nickname">Ваш ник</label><input id="nickname" autocomplete="nickname" maxlength="32" required value="'+escapeHTML(nickDraft)+'"><p class="form-error" role="alert">'+escapeHTML(netError)+'</p>'+netButton(join?'Войти в комнату':'Создать комнату')+'</form>')+'<div class="entry-foot">'+btn('rules','Как играть','text-button')+'<a href="?local=1">Игра на одном устройстве</a></div></section></div>';
 }
 function showSetup(){
  const rows=setup.names.map((n,i)=>'<div class="name-row"><span>'+pad(i+1)+'</span><input maxlength="32" aria-label="Имя игрока '+(i+1)+'" data-name="'+i+'" value="'+escapeHTML(n)+'">'+btn('remove','×','remove','aria-label="Убрать игрока" data-i="'+i+'" '+(setup.names.length<=4?'disabled':''))+'</div>').join('');
@@ -10,7 +21,7 @@ function showSetup(){
 function showGuide(){
  infoModal('Как играть в «Мировой кризис»','<p>Ведущий создаёт комнату и отправляет ссылку. От 4 до 12 президентов вводят ники и собираются в общем звонке. Ведущий передаёт слово и открывает этапы.</p><h3>Приветственный круг</h3><p>Изучите карточку страны, вынужденного союзника и тайного врага. За минуту представьте страну и предложите дипломатические отношения. После круга все обсуждают союзы 60–90 секунд. Участники публично созданного союза могут переписываться лично.</p><h3>Ночь</h3><p>Отправьте ведущему одно тайное решение: построить бомбу, построить щит или провести экономическую реформу. Придумайте её содержание. Любая реформа успешна. Можно дополнительно отправить любое число своих бомб в одну страну, даже союзную. Новую бомбу можно запустить сразу.</p><h3>Утро и прощание</h3><p>Каждому президенту даётся минута. Объявите ход и объясните его. После выступлений у всех есть 60–90 секунд на обсуждение. Затем ведущий объявляет последствия. Один щит перехватывает одну бомбу. Построенный этой ночью щит уже защищает страну. Если бомб больше, страна выбывает. У её президента есть 30 секунд на прощание.</p><h3>Очки и победа</h3><p>Пережив шестую реформу, страна становится неуязвимой. Первые три места дают 3, 2 и 1 очко. В ночь шестой реформы удар ещё может уничтожить страну. Выживший получает 2 очка за живого вынужденного союзника. Уничтоженный враг приносит 2 очка, живой отнимает 2.</p><p>Если несколько стран пережили шестую реформу одной ночью, места в этой версии идут по порядку утренних выступлений. При равенстве итоговых очков выжившие лидеры делят победу.</p><p>Игра завершается, когда три страны пережили шестую реформу или осталось не больше трёх президентов. Побеждает выжившая страна с наибольшим числом очков.</p><p><a href="https://www.youtube.com/watch?v=dxTTN_tQd7c&amp;t=467s" target="_blank" rel="noopener">Посмотреть объяснение ведущего в выпуске ↗</a></p>');
 }
-function worldBoard(){return '<section class="panel"><img width="720" style="width:100%;height:auto" src="assets/summit.svg" alt="Карта мира"><h2>Страны за столом</h2>'+countryList()+'</section>';}
+function worldBoard(){return '<section class="panel">'+councilAtlas(game.players)+'<h2>Страны за столом</h2>'+countryList()+'</section>';}
 let serverClockOffset=0;
 function clockLine(){
  const controls=!networkMode||netRoom.host?'<div class="timer-actions">'+btn('timerToggle','Пауза','secondary')+btn('timerExtend','+30 секунд','secondary')+btn('timerReset','Сначала','secondary','title="Запустить таймер этого этапа заново"')+'</div>':'';
@@ -20,6 +31,8 @@ function updateClock(){
  const el=$('[data-clock]');if(!el||!game)return;
  const left=Math.ceil(remainingTime(game,Date.now()+(networkMode?serverClockOffset:0))/1000);
  const paused=game.clock?.pausedMs!=null;
+ el.closest('.host-clock').style.setProperty('--time-left',Math.min(1,left/timedSeconds(game.phase)));
+ el.closest('.host-clock').classList.toggle('clock-paused',paused);
  el.textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
  $('[data-clock-state]').textContent=paused?'На паузе':left?'':'Время вышло';
  const toggle=$('[data-act=timerToggle]');if(toggle)toggle.textContent=paused?'Продолжить':'Пауза';
