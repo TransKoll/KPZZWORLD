@@ -13,6 +13,26 @@ function netHeader(){
  if(!game)$('[data-act="journal"]').remove();
 }
 function netButton(text){return '<button class="primary" type="submit">'+text+' '+icon('arrow',18)+'</button>';}
+function openRoomChat(){
+ infoModal('Общий чат','<p>Сообщения видят ведущий и все игроки этой комнаты.</p><ol id="room-messages" role="log" aria-label="Сообщения комнаты"></ol><form id="room-chat"><label for="room-text">Сообщение</label><input id="room-text" maxlength="600" autocomplete="off" required><p class="form-error" role="alert"></p>'+netButton('Отправить')+'</form>');
+ renderRoomMessages();$('#room-text').focus();
+}
+function renderRoomMessages(){
+ const list=$('#room-messages');if(!modal.open||!list)return;
+ const messages=netRoom.chat||[],last=messages.at(-1)?.id||0;
+ if(list.dataset.last===String(last))return;
+ const follow=!list.dataset.last||list.scrollHeight-list.scrollTop-list.clientHeight<32;
+ list.dataset.last=last;
+ const seen=Number(list.lastElementChild?.dataset.id||0);
+ if(!seen)list.replaceChildren();
+ if(!messages.length)list.textContent='Пока нет сообщений.';
+ for(const m of messages.filter(m=>m.id>seen)){
+  const li=document.createElement('li'),name=document.createElement('strong');
+  li.dataset.id=m.id;name.textContent=m.name;li.append(name,document.createTextNode(m.text));list.append(li);
+ }
+ while(list.children.length>messages.length)list.firstElementChild.remove();
+ if(follow)list.scrollTop=list.scrollHeight;
+}
 function entrance(join){
  const key=join?netRoom.scenario:netScenario,s=SCENARIOS[key];
  if(key==='summit'){showEntrance(join);return;}
@@ -75,7 +95,10 @@ function adopt(snapshot){
  if(snapshot.unchanged||netRoom&&snapshot.revision<netRoom.revision)return;
  const old=netRoom,oldGame=game,changed=old?.phase!==snapshot.phase||old?.me!==snapshot.me||oldGame?.round!==snapshot.game?.round||oldGame?.turn!==snapshot.game?.turn;
  netRoom=snapshot;game=snapshot.game||null;refreshMessages();
- if(changed){if(modal.open)modal.close();clearTimeout(timer);stage=4;}
+ $('#room-chat-button').hidden=snapshot.me==null;
+ renderRoomMessages();
+ if(!changed&&old?.playRevision!=null&&old.playRevision===snapshot.playRevision)return;
+ if(changed){if(modal.open&&!$('#room-chat'))modal.close();clearTimeout(timer);stage=4;}
  const me=snapshot.me;
  if(!changed&&game?.version===2&&game.phase==='intro'&&document.activeElement?.id==='speech')return;
  // Не заменяем набираемый текст, когда приходит подтверждение другого делегата.
@@ -91,7 +114,7 @@ function adopt(snapshot){
  }
  if(changed&&game?.phase==='report'&&oldGame?.phase==='sealed'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)stage=0;
  netRender();
- if(changed){window.scrollTo(0,0);main.focus({preventScroll:true});if(stage<4)tick();}
+ if(changed){window.scrollTo(0,0);if(!modal.open)main.focus({preventScroll:true});if(stage<4)tick();}
 }
 async function api(code,key,body,since){
  const headers=key?{Authorization:'Bearer '+key}:{};
@@ -123,6 +146,7 @@ async function commit(data){
   if(entering){sessionKey=key;roomCode=code;history.replaceState({},'',location.pathname+'?room='+code);}
   pendingAction=null;netError='';adopt(response);if(modal.open&&['group','invite','leave','accept','decline'].includes(data.type))diplomacy();
   if(data.type==='message')allianceChat(data.group);
+  if(data.type==='roomMessage'&&$('#room-text')?.value===data.text){$('#room-text').value='';$('#room-text').focus();}
   netStatus('Связь с комнатой установлена');
  }catch(e){
   netError=e.message;
@@ -131,6 +155,7 @@ async function commit(data){
  }finally{netBusy=false;if(lock&&submitted.isConnected)submitted.disabled=false;}
 }
 function netSubmit(form){
+ if(form.id==='room-chat'){commit({type:'roomMessage',text:$('#room-text').value});return;}
  if(form.id==='net-entry'){nickDraft=$('#nickname').value;commit({type:roomCode?'join':'create',name:nickDraft,scenario:netScenario});return;}
  const when={phase:game.phase,round:game.round,turn:game.turn};
  if(form.id==='alliance-chat'){commit({...when,type:'message',group:Number(form.dataset.group),text:$('#message-text').value});return;}
@@ -139,6 +164,7 @@ function netSubmit(form){
  if(form.id==='coal-form')commit({...when,type:'group',name:$('#gname').value,color:$('[name=color]:checked',form).value,invite:$$('[name=invite]:checked',form).map(i=>Number(i.value))});
 }
 async function netClick(a,el){
+ if(a==='roomChat'){openRoomChat();return;}
  if(game?.version===2&&['intro','nextSpeech','countNight','beginChoice','advance','reveal'].includes(a)){await commit({type:a,phase:game.phase,round:game.round,turn:game.turn,text:$('#speech')?.value||''});return;}
  if(a==='roomQR'){showRoomQR();return;}
  if(a==='brief'){const s=SCENARIOS[netRoom?.scenario||netScenario];infoModal(s.title,'<p>'+escapeHTML(s.story)+'</p>');return;}

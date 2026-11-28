@@ -21,6 +21,8 @@ function view(room,id){
  const show=room.scenario==='summit', seat=id-(show?1:0);
  const result={show,room:room.id,scenario:room.scenario,revision:room.revision,phase,count:room.members.length-(show?1:0),me:member?seat:null,host:id===0};
  if(!member)return result;
+ result.chat=room.chat||[];
+ result.playRevision=room.playRevision??room.revision;
  result.members=room.members.map((m,i)=>({name:m.name,id:i-(show?1:0)}));
  if(!g)return result;
  result.game={version:g.version,turn:g.turn,startedAt:g.startedAt,spoken:show?disclosed(g):[],scenario:g.scenario,round:g.round,phase,groups:g.groups.map(({messages,...group})=>({...group,messages:group.members.includes(seat)?messages||[]:[]})),log:g.log,last:g.last,reason:g.reason,
@@ -145,9 +147,17 @@ async function roomsAPI(request,db){
    }else{
     requireRoom(id>=0,'Войдите в комнату под своим ником.',403);
     if(data.type==='create' && id===0)return json(view(room,id));
-    changeRoom(room,id,data);room.members[id].operation=data.operation;
+    if(data.type==='roomMessage'){
+     const text=shortText(data.text,600,'Сообщение');
+     room.playRevision??=room.revision;
+     const chat=room.chat??=[];
+     chat.push({id:room.revision+1,name:room.members[id].name,text});
+     if(chat.length>100)chat.shift();
+    }else changeRoom(room,id,data);
+    room.members[id].operation=data.operation;
    }
    room.revision++;
+   if(data.type!=='roomMessage')room.playRevision=room.revision;
    const res=await db.prepare('UPDATE rooms SET revision=?,body=? WHERE id=? AND revision=?').bind(room.revision,JSON.stringify(room),roomId,found.revision).run();
    if(res.meta.changes)return json(view(room,id));
   }
